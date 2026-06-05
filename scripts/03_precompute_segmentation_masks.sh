@@ -1,0 +1,1 @@
+echo "Step 3: Precompute segmentation masks."

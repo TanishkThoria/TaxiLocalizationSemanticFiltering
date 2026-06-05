@@ -1,0 +1,1 @@
+echo "Step 0: Downloading and processing of airport map."

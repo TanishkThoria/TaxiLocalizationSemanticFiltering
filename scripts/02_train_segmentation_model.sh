@@ -1,0 +1,1 @@
+echo "Step 2: Training segmentation model."

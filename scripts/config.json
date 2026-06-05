@@ -1,0 +1,6 @@
+{
+    "use_precomputed_airport_map": false,  
+    "download_dataset": false,
+    "download_segmentation_model": false
+
+}

@@ -1,1 +1,0 @@
-echo "Step 6: Calibration and Recalibration."

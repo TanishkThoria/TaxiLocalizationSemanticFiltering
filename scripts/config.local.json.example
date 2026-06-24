@@ -1,0 +1,13 @@
+{
+  "xplane": {
+    "install_dir": "/home/youruser/X-Plane 12"
+  },
+  "paths": {
+    "dataset_root": "/srv/nasauli/AVIATION_DATASET",
+    "static_dataset": "/srv/nasauli/AVIATION_DATASET/static_dataset",
+    "static_dataset_train": "/srv/nasauli/AVIATION_DATASET/static_dataset/train",
+    "static_dataset_validation": "/srv/nasauli/AVIATION_DATASET/static_dataset/validation",
+    "trajectories_test": "/srv/nasauli/trajectories/run_YYYYMMDD_HHMMSS_test",
+    "trajectories_validation": "/srv/nasauli/trajectories/run_YYYYMMDD_HHMMSS_val"
+  }
+}

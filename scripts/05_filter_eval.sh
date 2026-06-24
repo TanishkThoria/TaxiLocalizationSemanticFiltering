@@ -1,1 +1,0 @@
-echo "Step 4: Filter evaluation."

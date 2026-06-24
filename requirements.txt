@@ -1,0 +1,25 @@
+# Python 3.10+. Training (02+) and data generation (01).
+numpy>=2.2
+opencv-python>=4.10
+torch>=2.6
+torchmetrics>=1.9
+tqdm>=4.67
+segmentation-models-pytorch>=0.5
+wandb>=0.25
+# Data generation (01) — X-Plane must be installed separately
+matplotlib>=3.10
+pillow>=11.0
+pymap3d>=3.1
+pyrr>=0.10
+moderngl>=5.12
+glcontext>=3.0
+gmsh>=4.13
+pyzmq>=26.2
+requests>=2.32
+scipy>=1.15
+bezier>=2024.6
+pandas>=2.2
+# Filtering, calibration, and hyperparameter search (04-06)
+optuna>=4.0
+svgpathtools>=1.6
+svgpath2mpl>=1.0

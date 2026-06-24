@@ -1,0 +1,21 @@
+{
+  "trial_number": 11,
+  "value": 13.599402246969696,
+  "params": {
+    "k": 21,
+    "on": 7.236172907271521,
+    "pn": 0.2163129203871586,
+    "ds": 20,
+    "pooling": "soft"
+  },
+  "pca": {
+    "k_max": 100,
+    "num_samples": 9000,
+    "seed": 42,
+    "whiten": false,
+    "mask_subdirs": [
+      "segmentation",
+      "segmentation_predicted_best_model_avg"
+    ]
+  }
+}

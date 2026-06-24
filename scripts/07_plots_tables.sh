@@ -1,1 +1,0 @@
-echo "Step 7: Plots and calibration."

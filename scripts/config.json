@@ -1,6 +1,69 @@
 {
-    "use_precomputed_airport_map": false,  
-    "download_dataset": false,
-    "download_segmentation_model": false
-
+  "icao": "KUNI",
+  "xplane": {
+    "install_dir": "~/X-Plane 12"
+  },
+  "paths": {
+    "dataset_root": "data/dataset",
+    "static_dataset": "data/dataset/static_dataset",
+    "static_dataset_train": "data/dataset/static_dataset/train",
+    "static_dataset_validation": "data/dataset/static_dataset/validation",
+    "dataset_generation_root": "data/dataset/generated",
+    "trajectories_test": "data/dataset/trajectories/test",
+    "trajectories_validation": "data/dataset/trajectories/validation",
+    "airport_pkl": "data/airport_map/KUNI.pkl",
+    "segmentation_model_checkpoint": "data/segmentation_model/best_model_avg.pth",
+    "repo_data_airport_map": "data/airport_map",
+    "repo_data_segmentation_model": "data/segmentation_model",
+    "repo_filter_eval": "data/filter_eval",
+    "best_config": "configs/best_config.json",
+    "pca_artifact": "data/filter_eval/pca_cache/pca_aiaa_trajectories_val_segmentation+segmentation_predicted_best_model_avg_n9000_k100_ds20_poolsoft_whitenF.npz",
+    "repo_output_figures": "output/figures",
+    "repo_output_tables": "output/tables"
+  },
+  "huggingface": {
+    "repo_id": "ejprince26/VisualTaxiULI",
+    "checkpoint_filename": "best_model_avg.pth"
+  },
+  "dataset": {
+    "purl": "https://purl.stanford.edu/zr063zq9238",
+    "druid": "zr063zq9238"
+  },
+  "training": {
+    "split_train_size": 9000,
+    "split_validation_size": 1000
+  },
+  "predicted_segmentation": {
+    "root_dir": "data/dataset/trajectories/validation",
+    "checkpoint": "data/segmentation_model/best_model_avg.pth",
+    "output_subdir": "segmentation_predicted_best_model_avg",
+    "device": "cuda",
+    "batch_size": 4
+  },
+  "publication_outputs": {
+    "split": "validation",
+    "reuse_existing": true,
+    "work_dir": "data/filter_eval/plots_tables",
+    "mask_subdir": "segmentation_predicted_best_model_avg",
+    "pca_reconstruction": {
+      "trajectory": "trajectory_00000022",
+      "frame": "00000030",
+      "k_values": [1, 10, 21, 100]
+    },
+    "tracking_examples": {
+      "step": 100
+    },
+    "segmentation_examples": {
+      "num_rows": 4,
+      "candidate_trajectories": 12,
+      "candidate_frames": [30, 60, 90, 120],
+      "panel_height": 220
+    },
+    "training_hyperparameters": {
+      "batch_size": 8,
+      "epochs": 2,
+      "learning_rate": 0.0001,
+      "loss": "Dice"
+    }
+  }
 }

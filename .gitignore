@@ -31,3 +31,10 @@ output/tables/
 
 # Experiment tracking (optional W&B during training)
 wandb/
+
+# Datasets and derived artifacts (never commit these)
+data/dataset/
+data/segmentation_model/
+logs/
+*.jpg
+label_check.png

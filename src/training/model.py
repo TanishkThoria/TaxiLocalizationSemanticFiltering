@@ -18,6 +18,7 @@ from torch.utils.data import DataLoader
 from tqdm import tqdm
 
 from pipeline_config import load_config
+from training.preprocess import AUGMENTATION_ARMS, build_augmentation, load_prepared_mask   # ADD
 
 # Historical split constants (seed-42 shuffle used when creating static_dataset train/validation).
 SPLIT_SEED = 42
@@ -68,6 +69,7 @@ def _wandb_disabled():
     return mode in ("disabled", "off")
 
 
+'''
 def list_split_frame_ids(split_dir):
     """Return sorted frame IDs from ``split_dir/rgb/*.png``."""
     rgb_dir = os.path.join(split_dir, "rgb")
@@ -76,7 +78,19 @@ def list_split_frame_ids(split_dir):
     frame_ids = [name[:-4] for name in os.listdir(rgb_dir) if name.endswith(".png")]
     frame_ids.sort()
     return frame_ids
+'''
 
+def list_split_frame_ids(split_dir):
+    """Return sorted frame IDs from ``split_dir/rgb/*.{jpg,png}``."""
+    rgb_dir = os.path.join(split_dir, "rgb")
+    if not os.path.isdir(rgb_dir):
+        raise FileNotFoundError(f"Missing rgb directory: {rgb_dir}")
+    frame_ids = [
+        name[:-4] for name in os.listdir(rgb_dir)
+        if name.endswith(".jpg") or name.endswith(".png")
+    ]
+    frame_ids.sort()
+    return frame_ids
 
 def get_pre_split_dataset_paths(dataset_root):
     """Return train/validation split directories and their frame IDs."""
@@ -98,6 +112,7 @@ class TaxiwayDataset(torch.utils.data.Dataset):
         preprocessing: Optional albumentations transform applied after augmentation.
     """
 
+    ''' 
     def __init__(
         self,
         prefix,
@@ -132,6 +147,44 @@ class TaxiwayDataset(torch.utils.data.Dataset):
         if self.preprocessing:
             sample = self.preprocessing(image=image, mask=mask)
             image, mask = sample["image"], sample["mask"]
+
+        return image, mask
+
+    '''
+
+    def __init__(
+        self,
+        prefix,
+        paths,
+        class_rgb_values=None,
+        augmentation=None,
+        preprocessing=None,
+    ):
+        self.prefix = prefix
+        self.paths = paths
+        self.class_rgb_values = class_rgb_values
+        self.augmentation = augmentation
+        self.preprocessing = preprocessing
+
+    def __getitem__(self, i):
+        # Prepared dataset: 224px JPEG + 224px uint8 mask PNG.
+        # Crop, LANCZOS resize, JPEG q92 and mask pooling all happened offline
+        # in prepare_seg_224.py, using the same transform as the goggle pipeline.
+        image_path = os.path.join(self.prefix, "rgb", self.paths[i] + ".jpg")
+        image = cv2.cvtColor(cv2.imread(image_path), cv2.COLOR_BGR2RGB)  # HWC uint8
+
+        # Augment while still HWC uint8 -- this is what albumentations expects.
+        if self.augmentation is not None:
+            image = self.augmentation(image=image)["image"]
+
+        image = torch.from_numpy(
+            image.transpose((2, 0, 1)).astype(np.float32) / 255.0
+        )
+
+        # Mask is never augmented. Photometric transforms do not touch geometry,
+        # so the label stays valid whatever happened to the image.
+        mask_path = os.path.join(self.prefix, "segmentation", self.paths[i] + ".png")
+        mask = load_prepared_mask(mask_path)  # (4, 224, 224) one-hot float
 
         return image, mask
 
@@ -510,6 +563,8 @@ def run_training(
     epochs=50,
     quick_smoke=False,
     use_class_weighted_loss=True,
+    aug_arm="none",        # ADD
+    num_workers=8,         # ADD
 ):
     """Train the segmentation model with optional Weights & Biases logging.
 
@@ -541,6 +596,8 @@ def run_training(
         "num_classes": 3,
         # Default True; unweighted: --no-class-weighted-loss
         "use_class_weighted_loss": bool(use_class_weighted_loss),
+        "aug_arm": aug_arm, # ADD
+        "augmentation": AUGMENTATION_ARMS[aug_arm], # ADD
         "model_architecture": "UNetResNet50_DINO",
         "pretrained": True,
         "loss_components": "Dice (multilabel, per-channel)",
@@ -571,11 +628,24 @@ def run_training(
     if quick_smoke:
         epochs = min(epochs, 2)
 
+    '''
     train_dataset = TaxiwayDataset(train_prefix, train_set)
     valid_dataset = TaxiwayDataset(val_prefix, test_set)
+    '''
+
+    aug_kwargs = AUGMENTATION_ARMS[aug_arm]
+    train_aug = build_augmentation(**aug_kwargs)
+
+    train_dataset = TaxiwayDataset(train_prefix, train_set, augmentation=train_aug)
+    valid_dataset = TaxiwayDataset(val_prefix, test_set, augmentation=None)
+
+    print(f"augmentation arm '{aug_arm}': {aug_kwargs}")
+    print("validation augmentation: None (held fixed across all arms)")
 
     # Get train and val data loaders (batch size from W&B config; capped for quick smoke runs)
-    num_workers = 0 if quick_smoke else 1
+    '''num_workers = 0 if quick_smoke else 1'''
+    num_workers = 0 if quick_smoke else num_workers # ADD
+
     batch_size = int(run.config.batch_size) if run is not None else int(config["batch_size"])
     if quick_smoke:
         batch_size = min(batch_size, 2)
@@ -720,6 +790,11 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--no-class-weighted-loss", dest="class_weighted_loss",
                         action="store_false", help="Use unweighted Dice loss.")
     parser.add_argument("--run-unit-tests", action="store_true")
+
+    parser.add_argument("--aug-arm", default="none",
+                        help="Key in preprocess.AUGMENTATION_ARMS.")
+    parser.add_argument("--num-workers", type=int, default=8)
+
     return parser
 
 
@@ -737,6 +812,8 @@ def main() -> None:
         epochs=args.epochs,
         quick_smoke=not args.full_train,
         use_class_weighted_loss=args.class_weighted_loss,
+        aug_arm=args.aug_arm,           # ADD
+        num_workers=args.num_workers,   # ADD
     )
 
 

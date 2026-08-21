@@ -175,13 +175,35 @@ def load_prepared_mask(path: str) -> torch.Tensor:
 # --------------------------------------------------------------------------
 
 def build_augmentation(
-    brightness: float = 0.0,
-    contrast: float = 0.0,
-    saturation: float = 0.0,
-    hue: float = 0.0,
+    gamma=None,
+    brightness=0.0,
+    contrast=0.0,
+    saturation=0.0,
+    hue=0.0,
     p: float = 1.0,
 ):
-    """Photometric-only augmentation. Returns None if every range is zero.
+    """Photometric-only augmentation. Returns None if nothing would change.
+
+    BRIGHTNESS IS DONE WITH GAMMA, NOT MULTIPLICATION. Multiplicative
+    brightness on a pool with a wide brightness spread truncates the bright
+    tail: full sim has mean 0.428 but std 0.123, so snow and sunny frames sit
+    near 0.7-0.8 and a x1.8 factor pushes them past 1.0, where they are
+    irrecoverably flattened. Measured with check_aug.py, that produced
+    ground-level clipping 250x above what real footage shows, and entire frames
+    blown to pure white -- while the DISTRIBUTION MEAN matched the target
+    perfectly, which is how the problem hid.
+
+    Gamma (v -> v**g) is monotone and maps [0, 1] onto itself, so it cannot
+    clip at all. g < 1 brightens. Pass as a (low, high) tuple of gamma values.
+
+    contrast/saturation accept either a float v (symmetric range
+    [max(0, 1-v), 1+v]) or an explicit (low, high) tuple of multiplicative
+    factors. Prefer tuples: the measured gaps are directional.
+
+    hue is a fraction of the full colour circle, always symmetric: [-hue, +hue].
+
+    `brightness` is retained only for backward compatibility and should
+    normally be left at 0. Use `gamma`.
 
     Photometric ONLY -- no flips, rotations or affine warps. The premise of the
     goggle pipeline is that geometry survives translation; an evaluation model
@@ -189,28 +211,94 @@ def build_augmentation(
     trying to detect.
 
     Applied to the image only; masks are untouched by construction.
-
-    Hue especially: yellow-on-grey is the dominant colour cue for the centerline
-    class. Wide hue jitter teaches robustness by destroying the feature. Keep it
-    small and let the ablation prove whether it helps.
     """
-    if max(brightness, contrast, saturation, hue) <= 0:
+
+    def active(value, identity: tuple[float, float]) -> bool:
+        if value is None:
+            return False
+        if isinstance(value, (tuple, list)):
+            return tuple(float(v) for v in value) != identity
+        return float(value) > 0.0
+
+    jitter_on = (
+        active(brightness, (1.0, 1.0))
+        or active(contrast, (1.0, 1.0))
+        or active(saturation, (1.0, 1.0))
+        or active(hue, (0.0, 0.0))
+    )
+    gamma_on = active(gamma, (1.0, 1.0))
+
+    if not (jitter_on or gamma_on):
         return None
 
     import albumentations as A
 
-    return A.ColorJitter(
-        brightness=brightness, contrast=contrast,
-        saturation=saturation, hue=hue, p=p,
-    )
+    transforms = []
+    if gamma_on:
+        # albumentations expresses gamma_limit in percent
+        transforms.append(
+            A.RandomGamma(
+                gamma_limit=(int(round(gamma[0] * 100)), int(round(gamma[1] * 100))),
+                p=1.0,
+            )
+        )
+    if jitter_on:
+        transforms.append(
+            A.ColorJitter(
+                brightness=brightness, contrast=contrast,
+                saturation=saturation, hue=hue, p=1.0,
+            )
+        )
+    return A.Compose(transforms, p=p)
 
 
-# Placeholders. Replace with values from photometric_gap.py before running the
-# ablation -- ranges chosen by habit make a null result uninterpretable.
+# Ranges below come from photometric_gap.py measured on the pool the model
+# ACTUALLY TRAINS ON -- data/dataset/static_224_max/train/rgb -- against both
+# distributions it will be scored against. An earlier version of this file used
+# canonical sim (cc_canon_224/train_A) as the sim reference, which is a
+# different and much brighter pool, and every range came out backwards.
+#
+#   full sim (train pool)   brightness 0.428   contrast 0.153   saturation 0.162
+#   -> raw real (train_B)        x1.25            x1.45            x0.86
+#   -> canonical sim (train_A)   x1.48            x0.67            x0.81
+#
+#  * BRIGHTNESS only needs to go UP, and is applied as GAMMA so it cannot clip.
+#    g = 0.74 lifts 0.428 to raw real's 0.536; g = 0.54 reaches canonical's
+#    0.632. The (0.50, 1.10) range covers both with headroom.
+#
+#  * CONTRAST must span BOTH directions. Raw real is higher contrast than full
+#    sim; goggled output resembles canonical sim, which is lower. A one-sided
+#    range leaves one of the two evaluation arms uncovered. Ceiling 2.0, not
+#    3.0: at 3.0 check_aug.py measured ground clipping 30x above real.
+#
+#  * SATURATION shows no independent gap (0.86x, 0.81x, both under half a sim
+#    std). The downward range is COMPENSATION: contrast stretching inflates HSV
+#    saturation as a side effect -- the contrast-only arm took saturation from
+#    0.158 to 0.225 with no saturation jitter configured. Widened to (0.60,
+#    1.00) because (0.75, 1.05) left it at 0.207 against a target of 0.139.
+#    Do not report this axis as a finding.
+#
+# HUE stays near zero. Full sim reads 0.221 (R=0.41) and canonical sim 0.565
+# (R=0.53) despite both being X-Plane output: clear-sky canonical has blue sky
+# carrying the saturation weight, while full sim's overcast frames have grey
+# sky and vegetation dominates. That is a weather-content effect, and both R
+# values are at or below the stability threshold.
+#
+# Ladder ordered by evidence, strongest axis first. `wide` exists to TEST the
+# claim that pushing further hurts rather than to assert it.
 AUGMENTATION_ARMS = {
-    "none":       dict(brightness=0.0,  contrast=0.0,  saturation=0.0,  hue=0.0),
-    "bright":     dict(brightness=0.30, contrast=0.30, saturation=0.0,  hue=0.0),
-    "bright_sat": dict(brightness=0.30, contrast=0.30, saturation=0.30, hue=0.0),
-    "full":       dict(brightness=0.30, contrast=0.30, saturation=0.30, hue=0.03),
-    "full_wide":  dict(brightness=0.50, contrast=0.50, saturation=0.50, hue=0.05),
+    "none":       dict(gamma=(1.00, 1.00), contrast=(1.00, 1.00),
+                       saturation=(1.00, 1.00), hue=0.0),
+    "contrast":   dict(gamma=(1.00, 1.00), contrast=(0.65, 2.00),
+                       saturation=(1.00, 1.00), hue=0.0),
+    "gamma":      dict(gamma=(0.50, 1.10), contrast=(1.00, 1.00),
+                       saturation=(1.00, 1.00), hue=0.0),
+    "gamma_ctr":  dict(gamma=(0.50, 1.10), contrast=(0.65, 2.00),
+                       saturation=(1.00, 1.00), hue=0.0),
+    "desat":      dict(gamma=(0.50, 1.10), contrast=(0.65, 2.00),
+                       saturation=(0.60, 1.00), hue=0.0),
+    "plus_hue":   dict(gamma=(0.50, 1.10), contrast=(0.65, 2.00),
+                       saturation=(0.60, 1.00), hue=0.01),
+    "wide":       dict(gamma=(0.40, 1.20), contrast=(0.55, 2.40),
+                       saturation=(0.50, 1.05), hue=0.03),
 }

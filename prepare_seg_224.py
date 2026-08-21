@@ -167,11 +167,15 @@ def report(src: Path, size: int, n: int) -> None:
         row(mode, pooled_counts[mode])
 
     print(f"\nCENTERLINE SURVIVAL  ({had_cl_total} of {len(sample)} frames have one)\n")
+    native_frac = native[2] / native.sum()
     for mode in POOL_MODES:
         pct = 100 * lost[mode] / max(1, had_cl_total)
-        ratio = pooled_counts[mode][2] / native[2] if native[2] else float("nan")
+        # Compare FRACTIONS, not raw counts -- native frames have 1080^2 pixels
+        # and pooled ones have 224^2, so raw counts are not comparable.
+        pooled_frac = pooled_counts[mode][2] / pooled_counts[mode].sum()
+        ratio = pooled_frac / native_frac if native_frac else float("nan")
         print(f"  {mode:<8} class deleted in {lost[mode]:>4} frames ({pct:5.1f}%)"
-              f"   |  retained {ratio:.2f}x native pixel fraction")
+              f"   |  width {ratio:.2f}x native (1.00 = faithful)")
 
     print(
         "\n  'deleted' = ground truth had a centerline, the downsampled label has none.\n"

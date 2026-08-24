@@ -74,7 +74,9 @@ def main() -> None:
 
     log_dir = Path(args.logs)
     rows = []
-    for path in sorted(log_dir.glob("*.log")):
+    # Only per-run logs. A tee'd sweep log contains every arm concatenated, so
+    # parsing it yields a phantom row whose "best" is the max across all arms.
+    for path in sorted(log_dir.glob("seg_*.log")):
         parsed = parse_log(path)
         if parsed:
             rows.append(parsed)
